@@ -30,7 +30,7 @@ _patch_nfs_conf() {
         fi
         if grep -q '^\[nfsd\]' /etc/nfs.conf; then
             # Remove any existing host line (commented or not) under [nfsd]
-            sudo sed -i '/^\[nfsd\]/,/^\[/{s/^[# ]*host *=.*//}' /etc/nfs.conf
+            sudo sed -i '/^\[nfsd\]/,/^\[/{/^[# ]*host *=/d}' /etc/nfs.conf
             # Add host= after [nfsd]
             sudo sed -i "/^\[nfsd\]/a host = ${nfs_hosts}" /etc/nfs.conf
         else
@@ -61,11 +61,26 @@ start_host_nfs() {
     sudo sed -i '/tux2lab-data/d' /etc/exports 2>/dev/null || true
     _patch_nfs_conf "${ipv4},${ipv6}"
 
-    local svc
+    local svc err=""
     svc=$(_nfs_service_name)
-    [[ -n "${svc}" ]] && sudo systemctl start "${svc}" 2>/dev/null || true
-    sudo exportfs -ra 2>/dev/null || true
-    print_task_done
+    # host= is read only at server start; restart only if not yet bound, as restarts trigger the NFSv4 grace period
+    if [[ -z "${svc}" ]]; then
+        err="NFS server service not found. Run: /tux2lab/setup/setup-host.sh"
+    elif ! systemctl is-active "${svc}" &>/dev/null; then
+        sudo systemctl start "${svc}" &>/dev/null || err="Failed to start ${svc}. Check: sudo journalctl -u ${svc} -n 20"
+    elif [[ "$(ss -ltn 'sport = :2049' 2>/dev/null)" != *" ${ipv4}:2049"* ]]; then
+        sudo systemctl restart "${svc}" &>/dev/null || err="Failed to restart ${svc}. Check: sudo journalctl -u ${svc} -n 20"
+    fi
+    if [[ -z "${err}" ]] && ! sudo exportfs -ra &>/dev/null; then
+        err="Failed to export /tux2lab-data. Check: sudo exportfs -ra"
+    fi
+
+    if [[ -n "${err}" ]]; then
+        print_task_fail
+        print_warning "${err}"
+    else
+        print_task_done
+    fi
 }
 
 # Stop NFS server on host and restore config
@@ -90,23 +105,5 @@ stop_host_nfs() {
         sudo systemctl stop "${svc}" 2>/dev/null || true
     fi
     _restore_nfs_conf
-    print_task_done
-}
-
-# Restart NFS server on host (after config regeneration)
-restart_host_nfs() {
-    if [[ ! -f /tux2lab-data/nfs/exports ]]; then return 0; fi
-
-    print_task "Restarting NFS server on host..."
-    sudo exportfs -ua 2>/dev/null || true
-    sudo mkdir -p /etc/exports.d
-    sudo cp /tux2lab-data/nfs/exports "${NFS_EXPORTS_DROPIN}"
-    # Remove any stale tux2lab entries from /etc/exports (legacy cleanup)
-    sudo sed -i '/tux2lab-data/d' /etc/exports 2>/dev/null || true
-
-    local svc
-    svc=$(_nfs_service_name)
-    [[ -n "${svc}" ]] && sudo systemctl restart "${svc}" 2>/dev/null || true
-    sudo exportfs -ra 2>/dev/null || true
     print_task_done
 }

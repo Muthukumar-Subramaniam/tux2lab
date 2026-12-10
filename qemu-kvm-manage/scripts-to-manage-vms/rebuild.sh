@@ -268,9 +268,9 @@ else
     print_warning "Some ISO mounts failed. Check /tux2lab-data/iso-mounts.conf"
 fi
 
-# ====== STEP 8: Restart NFS on host ======
+# ====== STEP 8: Start NFS on host ======
 source /tux2lab/shared-functions/host-nfs.sh
-restart_host_nfs
+start_host_nfs "${lab_infra_server_ipv4_address}" "${lab_infra_server_ipv6_address}"
 
 # ====== STEP 9: Ensure bridge firewall is open ======
 source /tux2lab/shared-functions/bridge-firewall.sh
