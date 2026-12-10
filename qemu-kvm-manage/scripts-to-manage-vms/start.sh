@@ -135,12 +135,9 @@ source /tux2lab/shared-functions/host-nfs.sh
 start_host_nfs "${lab_infra_server_ipv4_address}" "${lab_infra_server_ipv6_address}"
 
 # ====== STEP 8: Configure DNS on host ======
-print_task "Configuring DNS for ${lab_infra_bridge_interface}..."
-if command -v resolvectl &>/dev/null; then
-    sudo resolvectl dns "${lab_infra_bridge_interface}" "${lab_infra_server_ipv4_address}" "${lab_infra_server_ipv6_address}" 2>/dev/null || true
-    sudo resolvectl domain "${lab_infra_bridge_interface}" "${lab_infra_domain_name}" 2>/dev/null || true
-fi
-print_task_done
+source /tux2lab/shared-functions/host-lab-dns.sh
+configure_host_lab_dns "${lab_infra_bridge_interface}" "${lab_infra_server_ipv4_address}" \
+    "${lab_infra_server_ipv6_address}" "${lab_infra_domain_name}"
 
 # ====== STEP 9: Update /etc/hosts ======
 print_task "Syncing /etc/hosts..."

@@ -3,15 +3,13 @@
 
 flush_dns_cache() {
     print_task "Flushing DNS cache..."
-    if command -v resolvectl &>/dev/null; then
-        if resolvectl flush-caches 2>/dev/null; then
-            print_task_done
-        else
-            print_task_fail
-            print_warning "Failed to flush DNS cache."
-        fi
+    # Without systemd-resolved there is no host resolver cache to flush
+    if ! command -v resolvectl &>/dev/null || ! systemctl is-active systemd-resolved &>/dev/null; then
+        print_task_skip
+    elif resolvectl flush-caches 2>/dev/null; then
+        print_task_done
     else
         print_task_fail
-        print_warning "resolvectl not found — DNS cache not flushed."
+        print_warning "Failed to flush DNS cache."
     fi
 }

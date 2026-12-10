@@ -619,19 +619,14 @@ start_container() {
 # CONFIGURE HOST DNS RESOLUTION
 # ============================================================================
 configure_host_dns() {
-    print_task "Configuring DNS resolution on host..."
-
+    print_task "Syncing /etc/hosts..."
     # Add /etc/hosts entry (needed before DNS container is running)
     source /tux2lab/qemu-kvm-manage/scripts-to-manage-vms/functions/update-etc-hosts.sh
     add_etc_hosts_entry "${INFRA_FQDN}" "${IPV4_ADDRESS}" "${IPV6_ADDRESS}"
-
-    # Configure resolvectl to use our DNS for the lab domain
-    if command -v resolvectl &>/dev/null; then
-        sudo resolvectl dns "${BRIDGE_INTERFACE}" "${IPV4_ADDRESS}" "${IPV6_ADDRESS}" 2>/dev/null || true
-        sudo resolvectl domain "${BRIDGE_INTERFACE}" "${ADMIN_DOMAIN}" 2>/dev/null || true
-    fi
-
     print_task_done
+
+    source /tux2lab/shared-functions/host-lab-dns.sh
+    configure_host_lab_dns "${BRIDGE_INTERFACE}" "${IPV4_ADDRESS}" "${IPV6_ADDRESS}" "${ADMIN_DOMAIN}"
 }
 
 # ============================================================================

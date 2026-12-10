@@ -16,33 +16,17 @@ if [[ "${1:-}" == "-h" || "${1:-}" == "--help" ]]; then
     exit 0
 fi
 
-# ====== PREREQUISITE: labbr0 must be up ======
-if ! ip link show labbr0 &>/dev/null; then
-    print_error "labbr0 interface is not available!"
+# ====== PREREQUISITE: lab bridge must be up ======
+if ! ip link show "${lab_infra_bridge_interface}" &>/dev/null; then
+    print_error "${lab_infra_bridge_interface} interface is not available!"
     print_info "Start the lab infrastructure first: tux2lab start"
     exit 1
 fi
 
 # ====== CONFIGURE DNS RESOLUTION ======
-print_task "Configuring DNS resolution for lab infra via resolvectl..."
-
-current_dns_servers="$(resolvectl dns labbr0 2>/dev/null || true)"
-current_dns_domains="$(resolvectl domain labbr0 2>/dev/null || true)"
-
-if grep -qw "${lab_infra_server_ipv4_address}" <<< "${current_dns_servers}" && \
-   grep -qw "${lab_infra_server_ipv6_address}" <<< "${current_dns_servers}" && \
-   grep -qw "~${lab_infra_domain_name}" <<< "${current_dns_domains}"; then
-   print_task_done
-else
-    if error_msg=$(sudo resolvectl dns labbr0 "${lab_infra_server_ipv4_address}" "${lab_infra_server_ipv6_address}" 2>&1) && \
-       error_msg=$(sudo resolvectl domain labbr0 "~${lab_infra_domain_name}" 2>&1); then
-        print_task_done
-    else
-        print_task_fail
-        print_error "$error_msg"
-        exit 1
-    fi
-fi
+source /tux2lab/shared-functions/host-lab-dns.sh
+configure_host_lab_dns "${lab_infra_bridge_interface}" "${lab_infra_server_ipv4_address}" \
+    "${lab_infra_server_ipv6_address}" "${lab_infra_domain_name}"
 
 # ====== INVOKE DNSBINDER ======
 print_info "Invoking dnsbinder utility..."
