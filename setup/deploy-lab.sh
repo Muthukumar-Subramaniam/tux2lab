@@ -634,38 +634,8 @@ configure_host_dns() {
 # ============================================================================
 configure_host_ssh() {
     print_task "Configuring SSH for lab domain..."
-
-    # Calculate subnet wildcard patterns (all /24s within the network range)
-    local ssh_host_patterns="*.${ADMIN_DOMAIN}"
-    IFS=. read -r n1 n2 n3 _ <<< "$IPV4_NETWORK"
-    IFS=. read -r _ _ b3 _ <<< "$IPV4_BROADCAST"
-    for octet3 in $(seq "$n3" "$b3"); do
-        ssh_host_patterns+=" ${n1}.${n2}.${octet3}.*"
-    done
-    ssh_host_patterns+=" ${IPV6_PREFIX_BASE}:*"
-
-    local ssh_custom="$HOME/.ssh/config.custom"
-    local marker_begin="# BEGIN tux2lab"
-    local marker_end="# END tux2lab"
-
-    # Remove existing tux2lab block if present, then re-add
-    if grep -q "$marker_begin" "$ssh_custom" 2>/dev/null; then
-        sed -i "/${marker_begin//\//\\/}/,/${marker_end//\//\\/}/d" "$ssh_custom"
-    fi
-
-    cat >> "$ssh_custom" <<EOF
-
-${marker_begin}
-Host ${ssh_host_patterns}
-  IdentityFile ~/.ssh/tux2lab_id_rsa
-  StrictHostKeyChecking no
-  UserKnownHostsFile /dev/null
-  LogLevel QUIET
-${marker_end}
-EOF
-
-    chmod 644 "$ssh_custom"
-
+    source /tux2lab/shared-functions/sync-credentials-to-host.sh
+    sync_host_ssh_config || true
     print_task_done
 }
 

@@ -2,8 +2,9 @@
 # Compares lab-config with host files — only updates if different.
 # Usage: source this file, then call sync_credentials_to_host
 
-sync_credentials_to_host() {
-    local _lab_config="/tux2lab-data/lab-config"
+# Lab SSH client settings in ~/.ssh/config.custom, included from ~/.ssh/config.
+# Returns 0 if anything changed, 1 if already in sync.
+sync_host_ssh_config() {
     local _lab_env="/tux2lab-data/lab-config/lab_environment.json"
     local _admin_user _lab_domain
     _admin_user=$(jq -r '.admin.username' "$_lab_env")
@@ -13,29 +14,6 @@ sync_credentials_to_host() {
 
     mkdir -p "$_host_ssh_dir"
 
-    # SSH keys
-    if [[ -f "${_lab_config}/ssh-keys/tux2lab_id_rsa" ]]; then
-        if ! diff -q "${_lab_config}/ssh-keys/tux2lab_id_rsa" "${_host_ssh_dir}/tux2lab_id_rsa" &>/dev/null; then
-            cp "${_lab_config}/ssh-keys/tux2lab_id_rsa" "${_host_ssh_dir}/"
-            cp "${_lab_config}/ssh-keys/tux2lab_id_rsa.pub" "${_host_ssh_dir}/"
-            chmod 600 "${_host_ssh_dir}/tux2lab_id_rsa"
-            chmod 644 "${_host_ssh_dir}/tux2lab_id_rsa.pub"
-            chown -R "${_admin_user}:$(id -g "$_admin_user")" "${_host_ssh_dir}"
-            _changed=true
-        fi
-    fi
-
-    # The lab key is served over HTTP, so never authorize it here; match by key so a parent lab's key survives
-    local _auth_file="${_host_ssh_dir}/authorized_keys"
-    local _lab_key_blob
-    _lab_key_blob=$(awk '{print $2}' "${_lab_config}/ssh-keys/tux2lab_id_rsa.pub" 2>/dev/null) || true
-    if [[ -n "$_lab_key_blob" && -f "$_auth_file" ]] && grep -qF -- "$_lab_key_blob" "$_auth_file"; then
-        sed -i "\#${_lab_key_blob}#d" "$_auth_file"
-        chown "${_admin_user}:$(id -g "$_admin_user")" "$_auth_file"
-        _changed=true
-    fi
-
-    # SSH client config (marker-based block in ~/.ssh/config.custom)
     local _ssh_custom="${_host_ssh_dir}/config.custom"
     local _marker_begin="# BEGIN tux2lab"
     local _marker_end="# END tux2lab"
@@ -44,7 +22,7 @@ sync_credentials_to_host() {
     _ipv4_network=$(jq -r '.network.ipv4.network' "$_lab_env")
     _ipv4_broadcast=$(jq -r '.network.ipv4.broadcast' "$_lab_env")
     _ipv6_prefix_base=$(jq -r '.network.ipv6.prefix_base' "$_lab_env")
-    local _n1 _n2 _n3 _dummy _b3
+    local _n1 _n2 _n3 _dummy _b3 _octet3
     IFS=. read -r _n1 _n2 _n3 _dummy <<< "$_ipv4_network"
     IFS=. read -r _dummy _dummy _b3 _dummy <<< "$_ipv4_broadcast"
     for _octet3 in $(seq "$_n3" "$_b3"); do
@@ -81,6 +59,58 @@ ${_marker_end}
 EOF
         chmod 644 "$_ssh_custom"
         chown "${_admin_user}:$(id -g "$_admin_user")" "$_ssh_custom"
+        _changed=true
+    fi
+
+    # OpenSSH reads only ~/.ssh/config, so the Include must sit there at global scope (line 1)
+    local _ssh_config="${_host_ssh_dir}/config"
+    if ! grep -qiE '^[[:space:]]*include[[:space:]].*config\.custom' "$_ssh_config" 2>/dev/null; then
+        if [[ -s "$_ssh_config" ]]; then
+            sed -i --follow-symlinks '1i Include ~/.ssh/config.custom' "$_ssh_config"
+        else
+            echo 'Include ~/.ssh/config.custom' > "$_ssh_config"
+            chmod 600 "$_ssh_config"
+        fi
+        chown "${_admin_user}:$(id -g "$_admin_user")" "$_ssh_config"
+        _changed=true
+    fi
+
+    $_changed
+}
+
+sync_credentials_to_host() {
+    local _lab_config="/tux2lab-data/lab-config"
+    local _lab_env="/tux2lab-data/lab-config/lab_environment.json"
+    local _admin_user
+    _admin_user=$(jq -r '.admin.username' "$_lab_env")
+    local _host_ssh_dir="/home/${_admin_user}/.ssh"
+    local _changed=false
+
+    mkdir -p "$_host_ssh_dir"
+
+    # SSH keys
+    if [[ -f "${_lab_config}/ssh-keys/tux2lab_id_rsa" ]]; then
+        if ! diff -q "${_lab_config}/ssh-keys/tux2lab_id_rsa" "${_host_ssh_dir}/tux2lab_id_rsa" &>/dev/null; then
+            cp "${_lab_config}/ssh-keys/tux2lab_id_rsa" "${_host_ssh_dir}/"
+            cp "${_lab_config}/ssh-keys/tux2lab_id_rsa.pub" "${_host_ssh_dir}/"
+            chmod 600 "${_host_ssh_dir}/tux2lab_id_rsa"
+            chmod 644 "${_host_ssh_dir}/tux2lab_id_rsa.pub"
+            chown -R "${_admin_user}:$(id -g "$_admin_user")" "${_host_ssh_dir}"
+            _changed=true
+        fi
+    fi
+
+    # The lab key is served over HTTP, so never authorize it here; match by key so a parent lab's key survives
+    local _auth_file="${_host_ssh_dir}/authorized_keys"
+    local _lab_key_blob
+    _lab_key_blob=$(awk '{print $2}' "${_lab_config}/ssh-keys/tux2lab_id_rsa.pub" 2>/dev/null) || true
+    if [[ -n "$_lab_key_blob" && -f "$_auth_file" ]] && grep -qF -- "$_lab_key_blob" "$_auth_file"; then
+        sed -i "\#${_lab_key_blob}#d" "$_auth_file"
+        chown "${_admin_user}:$(id -g "$_admin_user")" "$_auth_file"
+        _changed=true
+    fi
+
+    if sync_host_ssh_config; then
         _changed=true
     fi
 
