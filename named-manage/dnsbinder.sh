@@ -932,7 +932,7 @@ EOF
     fi
 
     # v2.0.0: No /etc/environment writes needed — lab_environment.json is source of truth
-    # DNS resolution for the host is configured by deploy-lab.sh (resolvectl)
+    # Host DNS resolution is configured by shared-functions/host-lab-dns.sh
 
     # Display success message
     if [[ -n "${v_ipv6_address}" ]]; then

@@ -643,8 +643,14 @@ on_deploy_exit() {
 # MAIN
 # ============================================================================
 main() {
+    if (( $# > 0 )); then
+        print_error "Unknown argument: $1"
+        print_info "Usage: tux2lab deploy"
+        exit 1
+    fi
+
     print_green "═══════════════════════════════════════════════════════════════════
-  tux2lab — Lab Infrastructure Deployment
+  tux2lab: Lab Infrastructure Deployment
 ═══════════════════════════════════════════════════════════════════"
 
     preflight_checks
@@ -667,10 +673,10 @@ main() {
     configure_host_ssh
     trap - EXIT
 
-    # Run health check
     print_info "Running health check..."
-    if [[ -x /tux2lab/qemu-kvm-manage/scripts-to-manage-vms/health.sh ]]; then
-        /tux2lab/qemu-kvm-manage/scripts-to-manage-vms/health.sh || true
+    if ! /tux2lab/qemu-kvm-manage/scripts-to-manage-vms/health.sh; then
+        print_warning "Lab is deployed, but health is not STABLE. Fix the issues above, then run 'tux2lab health'."
+        exit 1
     fi
 
     print_green "═══════════════════════════════════════════════════════════════════
