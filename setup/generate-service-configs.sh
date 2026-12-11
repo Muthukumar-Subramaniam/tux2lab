@@ -4,7 +4,7 @@
 # Description : Generate all service configuration files from lab_environment.json
 #               Outputs configs to /tux2lab-data/<service>/ for the container to read.
 #
-# Called by   : setup/deploy-lab.sh (during deploy and rebuild)
+# Called by   : setup/deploy-lab.sh (deploy) and qemu-kvm-manage/scripts-to-manage-vms/rebuild.sh
 # If you encounter any issues with this script, or have suggestions or feature requests,
 # please open an issue at: https://github.com/Muthukumar-Subramaniam/tux2lab/issues
 #----------------------------------------------------------------------------------------#

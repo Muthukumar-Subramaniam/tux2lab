@@ -34,13 +34,6 @@ readonly LIBVIRT_NETWORK_NAME="tux2lab"
 readonly BRIDGE_INTERFACE="labbr0"
 readonly INFRA_HOSTNAME="tux2lab-engine"
 
-# Rebuild mode flag
-REBUILD_MODE=false
-if [[ "${1:-}" == "--rebuild" ]]; then
-    REBUILD_MODE=true
-    shift
-fi
-
 # ============================================================================
 # PRE-FLIGHT CHECKS
 # ============================================================================
@@ -639,72 +632,6 @@ configure_host_ssh() {
     print_task_done
 }
 
-# ============================================================================
-# REBUILD MODE (non-interactive — uses existing lab_environment.json)
-# ============================================================================
-rebuild_lab() {
-    print_info "Rebuilding lab using existing configuration..."
-
-    if [[ ! -f "${LAB_ENV_JSON}" ]]; then
-        print_error "Lab environment file not found at ${LAB_ENV_JSON}"
-        print_info "Cannot rebuild without existing configuration."
-        print_info "Run 'tux2lab deploy' to create a new lab from scratch."
-        exit 1
-    fi
-
-    # Basic pre-flight checks for rebuild
-    if ! command -v podman &>/dev/null; then
-        print_error "podman is not installed."
-        exit 1
-    fi
-    if ! ip link show "${BRIDGE_INTERFACE}" &>/dev/null; then
-        print_error "Bridge ${BRIDGE_INTERFACE} is not available. Is the host network up?"
-        exit 1
-    fi
-
-    # Read values from existing JSON
-    IPV4_ADDRESS=$(jq -r '.network.ipv4.address' "${LAB_ENV_JSON}")
-    IPV6_ADDRESS=$(jq -r '.network.ipv6.address' "${LAB_ENV_JSON}")
-    ADMIN_DOMAIN=$(jq -r '.lab.domain' "${LAB_ENV_JSON}")
-    INFRA_FQDN=$(jq -r '.lab.engine_fqdn' "${LAB_ENV_JSON}")
-
-    print_info "Rebuild configuration:
-  Hostname  : ${INFRA_FQDN}
-  Domain    : ${ADMIN_DOMAIN}
-  IPv4      : ${IPV4_ADDRESS}
-  IPv6      : ${IPV6_ADDRESS}"
-
-    # Stop and remove existing container
-    print_task "Stopping existing container..."
-    if sudo podman container exists "${CONTAINER_NAME}" 2>/dev/null; then
-        sudo podman stop "${CONTAINER_NAME}" &>/dev/null || true
-        sudo podman rm -f "${CONTAINER_NAME}" &>/dev/null || true
-        print_task_done
-    else
-        print_task_skip
-    fi
-
-    # Regenerate service configs
-    generate_service_configs
-
-    # Ensure bridge is UP and start container
-    ensure_bridge_up
-    ensure_container_image
-    start_container
-    source /tux2lab/shared-functions/host-nfs.sh
-    start_host_nfs "${IPV4_ADDRESS}" "${IPV6_ADDRESS}"
-
-    # Health check
-    print_info "Running health check..."
-    if [[ -x /tux2lab/qemu-kvm-manage/scripts-to-manage-vms/health.sh ]]; then
-        /tux2lab/qemu-kvm-manage/scripts-to-manage-vms/health.sh || true
-    fi
-
-    print_green "═══════════════════════════════════════════════════════════════════
-  Lab infrastructure rebuilt successfully!
-═══════════════════════════════════════════════════════════════════"
-}
-
 on_deploy_exit() {
     local rc=$?
     if (( rc != 0 )) && [[ -f "${LAB_ENV_JSON}" ]]; then
@@ -716,12 +643,6 @@ on_deploy_exit() {
 # MAIN
 # ============================================================================
 main() {
-    # Handle rebuild mode (non-interactive)
-    if $REBUILD_MODE; then
-        rebuild_lab
-        exit 0
-    fi
-
     print_green "═══════════════════════════════════════════════════════════════════
   tux2lab — Lab Infrastructure Deployment
 ═══════════════════════════════════════════════════════════════════"
