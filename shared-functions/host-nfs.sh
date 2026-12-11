@@ -8,6 +8,7 @@
 
 readonly NFS_EXPORTS_DROPIN="/etc/exports.d/tux2lab.exports"
 readonly NFS_CONF_BACKUP="/tux2lab-data/nfs/nfs.conf.original"
+readonly NFS_CONF_DROPIN="/etc/nfs.conf.d/tux2lab.conf"
 
 # Detect the correct systemd NFS service name
 _nfs_service_name() {
@@ -20,9 +21,19 @@ _nfs_service_name() {
     fi
 }
 
-# Patch /etc/nfs.conf [nfsd] host= to bind to bridge IPs only
+# True if /etc/nfs.conf is the two-line file tux2lab writes when the host has none
+_is_tux2lab_created_nfs_conf() {
+    local created_re=$'^\\[nfsd\\]\nhost = [^\n]+$'
+    [[ ! -f "${NFS_CONF_BACKUP}" && -f /etc/nfs.conf && "$(cat /etc/nfs.conf)" =~ ${created_re} ]]
+}
+
+# Set [nfsd] host= to bind to bridge IPs only
 _patch_nfs_conf() {
     local nfs_hosts="$1"
+    # Older versions created this file on hosts like openSUSE, hiding the vendor /usr/etc/nfs.conf
+    if _is_tux2lab_created_nfs_conf; then
+        sudo rm -f /etc/nfs.conf
+    fi
     if [[ -f /etc/nfs.conf ]]; then
         # Backup original before first patch
         if [[ ! -f "${NFS_CONF_BACKUP}" ]]; then
@@ -36,16 +47,21 @@ _patch_nfs_conf() {
         else
             printf '\n[nfsd]\nhost = %s\n' "${nfs_hosts}" | sudo tee -a /etc/nfs.conf &>/dev/null
         fi
+    elif [[ -d /etc/nfs.conf.d ]]; then
+        printf '[nfsd]\nhost = %s\n' "${nfs_hosts}" | sudo tee "${NFS_CONF_DROPIN}" &>/dev/null
     else
         printf '[nfsd]\nhost = %s\n' "${nfs_hosts}" | sudo tee /etc/nfs.conf &>/dev/null
     fi
 }
 
-# Restore original /etc/nfs.conf from backup
+# Restore original /etc/nfs.conf from backup and remove tux2lab NFS config
 _restore_nfs_conf() {
     if [[ -f "${NFS_CONF_BACKUP}" ]]; then
         sudo cp "${NFS_CONF_BACKUP}" /etc/nfs.conf
+    elif _is_tux2lab_created_nfs_conf; then
+        sudo rm -f /etc/nfs.conf
     fi
+    sudo rm -f "${NFS_CONF_DROPIN}"
 }
 
 # Start NFS server on host
@@ -92,7 +108,7 @@ stop_host_nfs() {
     if [[ -n "${svc}" ]] && systemctl is-active "${svc}" &>/dev/null; then
         nfs_active=true
     fi
-    if ! $nfs_active && [[ ! -f "${NFS_EXPORTS_DROPIN}" ]] && [[ ! -f "${NFS_CONF_BACKUP}" ]]; then
+    if ! $nfs_active && [[ ! -f "${NFS_EXPORTS_DROPIN}" ]] && [[ ! -f "${NFS_CONF_BACKUP}" ]] && [[ ! -f "${NFS_CONF_DROPIN}" ]]; then
         print_task "Stopping NFS server on host..."
         print_task_skip
         return 0
