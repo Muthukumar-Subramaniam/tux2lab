@@ -59,8 +59,9 @@ preflight_checks() {
     fi
 
     ADMIN_USERNAME="$USER"
-    # dnsbinder accepts only letters and digits here, so jon_doe and jon.doe both become jondoe
-    ADMIN_DOMAIN="${USER//[^a-zA-Z0-9]/}.internal"
+    # dnsbinder accepts only letters and digits; lowercase because ssh and VM name matching are case-sensitive
+    local domain_label="${USER//[^a-zA-Z0-9]/}"
+    ADMIN_DOMAIN="${domain_label,,}.internal"
     if [[ "${ADMIN_DOMAIN}" == ".internal" ]]; then
         print_error "Cannot derive a lab domain from username '${USER}'."
         exit 1
