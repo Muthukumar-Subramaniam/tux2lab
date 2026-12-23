@@ -9,6 +9,7 @@
 
 source /tux2lab/common-utils/color-functions.sh
 source /tux2lab/ksmanager/distro-versions.conf
+source /tux2lab/shared-functions/host-nfs.sh
 
 
 # ============================================================================
@@ -664,6 +665,7 @@ fn_setup_distro() {
     else
         print_info "ISO already mounted."
     fi
+    refresh_host_nfs_exports
 
     if [[ "$distro" == "azure-linux" ]]; then
         local required_path
@@ -743,6 +745,7 @@ fn_cleanup_distro() {
 
     # Unmount if mounted
     if [[ -d "$mount_dir" ]] && mountpoint -q "$mount_dir"; then
+        refresh_host_nfs_exports "${distro}/${version}"
         print_task "Unmounting ${mount_dir}..."
         if sudo umount "$mount_dir" 2>/dev/null; then
             print_task_done

@@ -9,6 +9,8 @@
 readonly NFS_EXPORTS_DROPIN="/etc/exports.d/tux2lab.exports"
 readonly NFS_CONF_BACKUP="/tux2lab-data/nfs/nfs.conf.original"
 readonly NFS_CONF_DROPIN="/etc/nfs.conf.d/tux2lab.conf"
+readonly NFS_ISO_MOUNTS_CONF="/tux2lab-data/iso-mounts.conf"
+readonly NFS_ISO_MOUNT_BASE="/tux2lab-data/os-repos"
 
 # Detect the correct systemd NFS service name
 _nfs_service_name() {
@@ -64,6 +66,40 @@ _restore_nfs_conf() {
     sudo rm -f "${NFS_CONF_DROPIN}"
 }
 
+# Print the export line for each mounted ISO, derived from the base export.
+# Under crossmnt every ISO mount inherits fsid=1 from /tux2lab-data, so nfsd can resolve
+# an ISO file handle to the parent export and clients get "Stale file handle".
+# Each ISO gets its own fsid, stable across restarts, so handles stay unambiguous.
+# Usage: _nfs_iso_export_lines <skip_distro/version or empty>
+_nfs_iso_export_lines() {
+    local skip="${1:-}" base_line iso_file distro version mount_dir fsid
+    base_line=$(head -n1 /tux2lab-data/nfs/exports)
+    [[ -f "${NFS_ISO_MOUNTS_CONF}" ]] || return 0
+    while IFS=$' \t' read -r iso_file distro version; do
+        [[ -z "${iso_file}" || "${iso_file}" == \#* ]] && continue
+        [[ "${distro}/${version}" == "${skip}" ]] && continue
+        mount_dir="${NFS_ISO_MOUNT_BASE}/${distro}/${version}"
+        mountpoint -q "${mount_dir}" 2>/dev/null || continue
+        fsid=$(( 100 + $(printf '%s' "${distro}/${version}" | cksum | cut -d' ' -f1) % 1000000000 ))
+        sed -e "s|^/tux2lab-data|${mount_dir}|" -e "s|fsid=1|fsid=${fsid}|g" -e 's|,crossmnt||g' <<< "${base_line}"
+    done < "${NFS_ISO_MOUNTS_CONF}"
+}
+
+# Install the exports drop-in: base export plus one export per mounted ISO
+# Usage: _write_nfs_exports_dropin <skip_distro/version or empty>
+_write_nfs_exports_dropin() {
+    sudo mkdir -p /etc/exports.d
+    { cat /tux2lab-data/nfs/exports; _nfs_iso_export_lines "${1:-}"; } | sudo tee "${NFS_EXPORTS_DROPIN}" >/dev/null
+}
+
+# Re-export after an ISO is mounted or about to be unmounted. No-op when NFS is not set up.
+# Usage: refresh_host_nfs_exports [skip_distro/version]
+refresh_host_nfs_exports() {
+    [[ -f "${NFS_EXPORTS_DROPIN}" ]] || return 0
+    _write_nfs_exports_dropin "${1:-}"
+    sudo exportfs -ra &>/dev/null || true
+}
+
 # Start NFS server on host
 # Usage: start_host_nfs <ipv4_address> <ipv6_address>
 start_host_nfs() {
@@ -71,8 +107,7 @@ start_host_nfs() {
     if [[ ! -f /tux2lab-data/nfs/exports ]]; then return 0; fi
 
     print_task "Starting NFS server on host..."
-    sudo mkdir -p /etc/exports.d
-    sudo cp /tux2lab-data/nfs/exports "${NFS_EXPORTS_DROPIN}"
+    _write_nfs_exports_dropin
     # Remove any stale tux2lab entries from /etc/exports (legacy cleanup)
     sudo sed -i '/tux2lab-data/d' /etc/exports 2>/dev/null || true
     _patch_nfs_conf "${ipv4},${ipv6}"
