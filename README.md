@@ -61,7 +61,7 @@ lab bridge interface, providing seamless network access for all guest VMs.
 
 | Feature | Detail |
 |---|---|
-| **Image** | `ghcr.io/muthukumar-subramaniam/tux2lab-engine:2.2.0` |
+| **Image** | `ghcr.io/muthukumar-subramaniam/tux2lab-engine:2.2.1` |
 | **Runtime** | Podman (rootful, `--network=host --privileged`) |
 | **Persistence** | All state in `/tux2lab-data/` (bind-mounted into container) |
 | **Lifecycle** | Start, stop, and rebuild lab services, including host-side NFS |
