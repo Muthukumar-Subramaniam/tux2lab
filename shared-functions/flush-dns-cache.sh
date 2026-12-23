@@ -6,7 +6,7 @@ flush_dns_cache() {
     # Without systemd-resolved there is no host resolver cache to flush
     if ! command -v resolvectl &>/dev/null || ! systemctl is-active systemd-resolved &>/dev/null; then
         print_task_skip
-    elif resolvectl flush-caches 2>/dev/null; then
+    elif sudo resolvectl flush-caches 2>/dev/null; then
         print_task_done
     else
         print_task_fail
